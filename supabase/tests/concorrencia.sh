@@ -64,4 +64,29 @@ confere "  reputações iguais às recalculadas do zero" "$(valor "
     select count(*) filter (where s > 0) a, count(*) filter (where s < 0) e from (
       select sum(case when confirma then 1 else -1 end) s from public.informes i join public.votos v on v.informe_id = i.id where i.autor = p.id group by i.id) x
   ) c on true where (p.acertos, p.erros) is distinct from (c.a::int, c.e::int)")" 0
+
+# Limpeza, publicações, denúncias e exclusões ao mesmo tempo.
+valor "delete from public.acoes; set role authenticated; select t.sou(6); select t.nova('livre', -8.0621, -34.9021, 'casa da fulana')" >/dev/null
+VT=$(valor "select id from public.vagas where lat = -8.0621")
+valor "insert into public.perfis (id) select t.id(n) from generate_series(6, 8) n on conflict do nothing;
+  insert into public.vagas (tipo, lat, lng, criado_por, criado_em) select 'rua', -8.11 - n * 0.0002, -34.93, t.id(6 + n % 3), now() - interval '100 days' from generate_series(1, 60) n" >/dev/null
+confere "preparo: 60 vagas com autoria de 100 dias" "$(valor "select count(*) from public.vagas where criado_por is not null and criado_em < now() - interval '90 days'")" 60
+ANTES=$(grep -c 'deadlock detected' "$DIR/log")
+( for r in $(seq 1 15); do valor "select public.limpar_antigos()" 2>&1; done > "$DIR/limpeza" ) &
+paralelo 30 "select t.sou(10 + {n}); select public.denunciar_vaga('$VT', 'dados_pessoais'); select t.nova('livre', -8.0631 - ({n} % 5) * 0.0004, -34.9031); select public.apagar_meus_dados()"
+wait
+confere "limpeza junto com denúncias, publicações e exclusões, sem deadlock" "$(($(grep -c 'deadlock detected' "$DIR/log") - ANTES))" 0
+confere "  sem erros na limpeza" "$(grep -c ERROR "$DIR/limpeza")" 0
+confere "  nenhuma autoria com mais de 90 dias" "$(valor "select count(*) from public.vagas where criado_por is not null and criado_em < now() - interval '90 days'")" 0
+confere "  texto continua oculto com os 30 denunciantes excluídos" "$(valor "select texto_oculto::text || '/' || (select count(*) from public.alertas where vaga_id = '$VT') from public.vagas where id = '$VT'")" "true/0"
+
+# O agendamento de verdade, antecipado para rodar a cada segundo.
+if [ "$(valor "select count(*) from pg_extension where extname = 'pg_cron'")" = 1 ]; then
+  confere "limpeza agendada para todo dia" "$(valor "select schedule from cron.job where jobname = 'vaggo-limpeza'")" "17 6 * * *"
+  valor "delete from public.limpezas; select cron.alter_job(jobid, schedule => '1 seconds') from cron.job" >/dev/null
+  for _ in $(seq 1 15); do [ "$(valor "select count(*) > 0 from public.limpezas")" = t ] && break; sleep 1; done
+  confere "  o pg_cron executa a limpeza sozinho" "$(valor "select count(*) > 0 from public.limpezas")" t
+else
+  echo "  (pg_cron não instalado: agendamento não testado)"
+fi
 exit $falhas

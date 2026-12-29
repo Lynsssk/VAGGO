@@ -1,7 +1,7 @@
 // Acesso aos dados reais. Mesma interface de dados-demo.js, mais entrar() e sair().
 
 // O app reconhece este erro pela marca e abre a tela de entrada.
-const precisaEntrar = () => Object.assign(new Error('Entre com sua conta de teste.'), { precisaEntrar: true });
+const precisaEntrar = (motivo = 'Entre com sua conta de teste.') => Object.assign(new Error(motivo), { precisaEntrar: true });
 
 function carregarBiblioteca() {
   return new Promise((ok, erro) => {
@@ -36,7 +36,7 @@ export async function criarDadosSupabase({ supabaseUrl, supabaseKey, acesso }) {
     // VG401: conta apagada, bloqueada ou não permitida. PGRST301/303: token vencido ou inválido.
     if (['VG401', 'PGRST301', 'PGRST303'].includes(error.code)) {
       await sb.auth.signOut({ scope: 'local' });
-      throw precisaEntrar();
+      throw precisaEntrar(error.code === 'VG401' ? error.message : undefined);
     }
     // P0001 = mensagens escritas por nós nas funções do banco.
     throw new Error(error.code === 'P0001' ? error.message : 'Não foi possível falar com o servidor. Tente novamente.');
@@ -49,7 +49,8 @@ export async function criarDadosSupabase({ supabaseUrl, supabaseKey, acesso }) {
     conta: async () => { const s = await sessao(); return s && { email: s.user.email ?? null }; },
     async entrar(email, senha) {
       const { error } = await sb.auth.signInWithPassword({ email, password: senha });
-      if (!error) return;
+      // A senha certa não basta: o banco também precisa reconhecer o convite.
+      if (!error) return void await chamar('minha_reputacao');
       console.error('entrar', error.code);
       throw new Error({
         invalid_credentials: 'E-mail ou senha incorretos.',

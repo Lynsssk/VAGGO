@@ -122,6 +122,11 @@ async function supabaseFalso(rota) {
   await p.fill('[type=email]', 'u1@teste.local'); await p.fill('[type=password]', 'errada'); await p.click('#painel button[type=submit]');
   await p.waitForSelector('#toast:has-text("incorretos")'); ok(true, 'senha errada é recusada');
 
+  await p.fill('[type=email]', 'u77@teste.local'); await p.fill('[type=password]', 'senha'); await p.click('#painel button[type=submit]');
+  await p.waitForSelector('#toast:has-text("não foi convidada")');
+  ok(await p.$eval('#painel', (d) => d.open) && (await pinos(p)).length === 0, 'conta não convidada, com senha certa, não entra');
+  await p.reload(); await p.waitForSelector('#painel >> text=testes fechados'); ok(true, 'e a sessão dela não fica guardada');
+
   const A = await entrar(1);
   await A.click('#nova-vaga'); await A.waitForTimeout(400); await A.click('#marcar-ok');
   await A.fill('[name=referencia]', 'ligue 81 99999-0000'); await A.check('[type=checkbox]'); await A.click('text=Publicar');

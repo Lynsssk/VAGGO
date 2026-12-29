@@ -69,4 +69,4 @@ Um usuário novo publica em amarelo, e uma confirmação deixa a vaga verde. Os 
 | `js/zona-azul.js`, `js/contornos.js` | Regras de Zona Azul por cidade e limite do Recife |
 | `js/dados-demo.js`, `js/dados-supabase.js` | Fontes de dados com a mesma interface |
 | `supabase/` | Esquema do banco e testes |
-| `docs/` | [Conexão](docs/conectar-supabase.md), [segurança](docs/seguranca-do-banco.md), [privacidade](docs/privacidade-e-dados.md), [serviços gratuitos](docs/servicos-gratuitos.md) e [plano](docs/plano.md) |
+| `docs/` | [Conexão](docs/conectar-supabase.md), [segurança](docs/seguranca-do-banco.md), [privacidade](docs/privacidade-e-dados.md), [piloto e testes](docs/piloto.md), [serviços gratuitos](docs/servicos-gratuitos.md) e [plano](docs/plano.md) |

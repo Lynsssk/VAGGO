@@ -69,6 +69,25 @@ set role authenticated; select t.sou(12); select t.nova('livre', -8.063, -34.883
 reset role; delete from auth.users where id = t.id(12);
 select t.ok(not exists (select 1 from public.vagas where id = :'v12'), 'exclusão pelo painel tem o mesmo efeito');
 
+-- Texto oculto por dado pessoal: só volta por decisão administrativa.
+set role authenticated; select t.sou(15); select t.nova('livre', -8.0655, -34.8855, 'casa da fulana') as vo \gset
+select t.nova('livre', -8.0656, -34.8865, 'casa do sicrano') as vo2 \gset
+create function pg_temp.texto(v uuid) returns text language sql as $$ select e->>'referencia' from jsonb_array_elements(t.area()) e where e->>'id' = v::text $$;
+select t.sou(16); select public.denunciar_vaga(:'vo', 'dados_pessoais');
+select t.sou(18); select public.denunciar_vaga(:'vo2', 'dados_pessoais');
+select t.sou(17); select t.ok(pg_temp.texto(:'vo') = '', 'oculto: some logo após a denúncia');
+select t.sou(16); select public.apagar_meus_dados();
+select t.sou(17); select t.ok(pg_temp.texto(:'vo') = '', 'oculto: continua após o denunciante excluir a conta');
+reset role; update public.alertas set criado_em = now() - interval '91 days'; select public.limpar_antigos();
+select t.ok(not exists (select 1 from public.alertas where motivo = 'dados_pessoais'), 'oculto: a denúncia em si é apagada em 90 dias');
+set role authenticated; select t.sou(17);
+select t.ok(pg_temp.texto(:'vo2') = '' and pg_temp.texto(:'vo') = '', 'oculto: continua após a limpeza de 90 dias');
+select t.nova('livre', -8.0655, -34.8855, 'casa da fulana'); select t.ok(pg_temp.texto(:'vo') = '', 'oculto: republicar no mesmo local não reexibe');
+reset role; select public.revisar_texto(:'vo', 'reexibir'); select public.revisar_texto(:'vo2', 'apagar'); set role authenticated;
+select t.ok(pg_temp.texto(:'vo') = 'casa da fulana', 'oculto: volta por decisão administrativa');
+select public.denunciar_vaga(:'vo', 'dados_pessoais'); select t.ok(pg_temp.texto(:'vo') = '', 'oculto: nova denúncia esconde outra vez');
+reset role; select t.ok((select referencia = '' and not texto_oculto from public.vagas where id = :'vo2'), 'oculto: a decisão de apagar remove o texto do banco');
+
 -- Retenção.
 set role authenticated; select t.sou(13); select t.nova('livre', -8.064, -34.884) as v13 \gset
 select public.informar(:'v13', 'ocupada') as i13 \gset
@@ -79,3 +98,11 @@ update public.alertas set criado_em = now() - interval '91 days' where vaga_id =
 select public.limpar_antigos();
 select t.ok(not exists (select 1 from public.informes where vaga_id = :'v13') and not exists (select 1 from public.alertas where vaga_id = :'v13'), 'limpeza: informes e denúncias somem após 90 dias');
 select t.ok((select acertos = 0 from public.perfis where id = t.id(13)), 'limpeza: reputação é recalculada');
+update public.vagas set criado_em = now() - interval '89 days' where id = :'v13'; select public.limpar_antigos();
+select t.ok((select criado_por = t.id(13) from public.vagas where id = :'v13'), 'autoria: mantida aos 89 dias');
+update public.vagas set criado_em = now() - interval '91 days' where id = :'v13'; select public.limpar_antigos();
+select t.ok((select criado_por is null and referencia <> '' and extract(epoch from criado_em)::bigint % 86400 = 0 from public.vagas where id = :'v13'), 'autoria: apagada após 90 dias, com a data sem hora; o local e o texto ficam');
+select t.ok(not exists (select 1 from public.vagas where criado_por is not null and criado_em < now() - interval '90 days'), 'autoria: nenhuma com mais de 90 dias');
+select t.ok((select autorias = 1 and feita_em > now() - interval '1 minute' from public.limpezas where autorias > 0), 'limpeza: fica registrada, para conferência');
+set role authenticated; select t.sou(13); select public.apagar_meus_dados(); reset role;
+select t.ok(exists (select 1 from public.vagas where id = :'v13'), 'autoria: vaga já anônima fica quando a conta é excluída');

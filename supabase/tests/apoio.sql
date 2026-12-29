@@ -31,3 +31,10 @@ insert into auth.users select t.id(n) from generate_series(1, 60) n;
 insert into auth.users (id, is_anonymous) values (t.id(90), true);
 insert into auth.users (id, banned_until) values (t.id(91), now() + interval '1 day');
 insert into auth.users (id, deleted_at) values (t.id(92), now());
+insert into auth.users (id) values (t.id(77)); -- conta que se cadastrou sozinha
+-- 90, 91 e 92 também são convidadas, para testar cada recusa isoladamente.
+do $$ begin
+  if to_regclass('public.convidados') is not null then
+    insert into public.convidados (usuario) select id from auth.users where id <> t.id(77);
+  end if;
+end $$;

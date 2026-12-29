@@ -62,12 +62,17 @@ select t.sou(90); select t.falha(cmd, 'VG401', 'conta anônima recusada em ' || 
 select t.sou(91); select t.falha(cmd, 'VG401', 'conta bloqueada recusada em ' || nome) from t.chamadas;
 select t.sou(92); select t.falha(cmd, 'VG401', 'conta desativada recusada em ' || nome) from t.chamadas;
 select t.sou(99); select t.falha(cmd, 'VG401', 'conta apagada com token válido recusada em ' || nome) from t.chamadas;
+select t.sou(77); select t.falha(cmd, '%não foi convidada%', 'conta não convidada recusada em ' || nome) from t.chamadas;
+select t.falha('insert into public.convidados (usuario) values (t.id(77))', '42501', 'conta não convidada não se inclui na lista');
+select t.sou(1); select t.falha('insert into public.convidados (usuario) values (t.id(77))', '42501', 'convidado não convida outros');
+reset role; delete from public.convidados where usuario = t.id(59); set role authenticated;
+select t.sou(59); select t.falha('select t.area()', '%não foi convidada%', 'retirar da lista corta o acesso com token válido');
 
 -- ------------------------------------------------ acesso direto e dados de terceiros
 select t.sou(2);
 select t.falha(format('select * from public.%I', tab), '42501', 'leitura direta recusada em ' || tab),
        t.falha(format('delete from public.%I', tab), '42501', 'escrita direta recusada em ' || tab)
-from unnest(array['perfis','vagas','informes','votos','alertas','acoes','areas_piloto']) tab;
+from unnest(array['perfis','vagas','informes','votos','alertas','acoes','areas_piloto','convidados','limpezas']) tab;
 select t.falha('select * from auth.users', '42501', 'lista de contas recusada');
 select t.falha('update public.perfis set acertos = 99', '42501', 'usuário não altera reputação');
 select public.votar(:'informe', true);
@@ -100,13 +105,34 @@ set role authenticated;
 select t.ok((select e->'info' = 'null' from jsonb_array_elements(t.area()) e where e->>'id' = :'fina'), 'horário de informe expirado há mais de 24 h não é mostrado');
 select t.falha(format('select t.nova(''livre'', -8.0701, -34.88, %L)', txt), '%dados pessoais%', 'texto recusado: ' || nome)
 from (values ('e-mail', 'fale com ana@exemplo.com'), ('telefone', 'ligue 81 99999-0000'), ('CPF', '123.456.789-09'),
-  ('placa antiga', 'atras do ABC-1234'), ('placa Mercosul', 'atras do abc1d23'), ('link', 'veja https://exemplo.com')) x(nome, txt);
+  ('placa antiga', 'atras do ABC-1234'), ('placa Mercosul', 'atras do abc1d23'), ('placa com espaço', 'atras do ABC 1234'), ('placa minúscula com espaços', 'abc  1 234'),
+  ('Mercosul com espaço', 'ABC 1D23'), ('Mercosul com hífen', 'abc-1d-23'), ('placa com pontos', 'A.B.C.1.2.3.4'), ('placa toda espaçada', 'A B C 1 2 3 4'),
+  ('placa com barra', 'ABC/1234'), ('placa com dois-pontos', 'placa:ABC:1234'), ('placa com travessão', 'ABC — 1234'), ('placa com sublinhado', 'ABC_1234'),
+  ('placa em letras largas', 'ＡＢＣ１２３４'), ('placa com acento', 'ÁBC 1234'), ('placa com caractere invisível', E'AB\u200BC1\u200B234'),
+  ('placa depois de texto parecido', 'rua 1234 ABC 1234'), ('placa RUA com hífen', 'RUA-1234'), ('placa quebrada em linhas', E'ABC\n1234'), ('link', 'veja https://exemplo.com')) x(nome, txt);
 select t.falha($$select t.nova('livre', -8.0701, -34.88, '', 'Zap (81) 9 8888 7777')$$, '%dados pessoais%', 'campo da placa também é verificado');
 select t.nova('livre', -8.0702, -34.8801, 'Rua 1234, em frente ao 120', 'Seg a sex 08:00-18:00, sab 08:00-12:00, max 2 h');
-select t.ok(true, 'texto comum com números é aceito');
+select t.nova('livre', -8.0702, -34.8801, x), t.ok(true, 'texto comum aceito: ' || x)
+from unnest(array['Seg a sex 08-18', 'Sáb: 08-12', 'das 8 a 12', 'Sab 8h12', 'até 2h30', 'max 2h30', 'BR 101 km 12', 'Loja 1234', 'Av. 17 de Agosto, 1250', 'Via 1040', 'ao nº 1234', 'Bloco B, 2 vagas']) x;
 select t.sou(21); select t.nova('livre', -8.0733, -34.8833, 'casa da fulana') as txt \gset
 select t.sou(22); select public.denunciar_vaga(:'txt', 'dados_pessoais');
+select t.falha(format('select public.revisar_texto(%L, ''reexibir'')', :'txt'), '42501', 'usuário não reexibe texto oculto');
 select t.ok((select e->>'referencia' = '' and e->>'alertas' = '0' from jsonb_array_elements(t.area()) e where e->>'id' = :'txt'), 'denúncia de dado pessoal esconde o texto na hora, sem marcar o local');
+reset role;
+select t.falha(format('select public.revisar_texto(%L, ''xpto'')', :'txt'), 'Decisão%', 'decisão administrativa inválida é recusada');
+set role authenticated;
+-- Ordem da resposta: não pode acompanhar a ordem de criação.
+select t.sou(25);
+select t.nova('livre', -8.0750 - n * 0.0002, -34.8850) from generate_series(1, 12) n;
+reset role;
+create function t.ordem() returns text[] language sql as $$ select array_agg(e->>'id' order by n) from jsonb_array_elements(t.area()) with ordinality x(e, n) $$;
+update public.vagas set criado_em = now() - random() * interval '80 days';
+select t.sou(25); select t.ordem() as antes \gset
+update public.vagas set criado_em = now() - random() * interval '80 days';
+select t.ok(t.ordem() = :'antes'::text[], 'ordem das vagas não muda quando as datas de criação mudam');
+select t.ok(t.ordem() = (select array_agg(x order by x::uuid) from unnest(t.ordem()) x), 'vagas saem pelo identificador aleatório');
+select t.ok((select bool_and(substr(id::text, 15, 1) = '4') from public.vagas), 'identificadores são UUID v4, sem data embutida');
+set role authenticated;
 -- Região só com um autor revelaria a rotina dele.
 select t.sou(23); select public.informar(:'txt', 'livre') from generate_series(1, 8);
 select t.ok(public.chance_por_regiao(-8.0740, -34.8840, -8.0730, -34.8830) = '[]', 'região com menos de 3 autores não aparece');
