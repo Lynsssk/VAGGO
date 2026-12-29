@@ -17,8 +17,8 @@ Mapa, informes, validade, confiança, votos, denúncias, filtros, chance por reg
 
 **2. Testes fechados no Recife (em andamento)**
 - Feito no código: contas por convite, limites no banco, privacidade e área do piloto.
-- Em andamento: etapa 4, teste fechado no Supabase real com três contas do próprio responsável.
-- Falta: testar em celulares reais. Ver [conexão](conectar-supabase.md).
+- Feito: teste no Supabase real com três contas do próprio responsável, num só computador.
+- Falta: confirmar a limpeza diária automática e testar em celulares reais. Ver [conexão](conectar-supabase.md).
 
 **3. Antes de abrir ao público**
 - Ativar captcha no login anônimo. O app ainda não envia o token do captcha, então isso exige código. Sem ele, alguém pode criar várias contas e confirmar a si mesmo.

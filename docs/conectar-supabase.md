@@ -30,14 +30,17 @@ Para voltar à demonstração, apague ou renomeie `js/config.local.js`.
 
 ## Verificar no projeto real
 
-- [ ] `supabase/conferir.sql` e `npm run conferir` dão tudo `ok`.
-- [ ] Sem entrar, o mapa não mostra vagas.
-- [ ] Uma quarta conta, criada no painel e **fora** da lista de convidados, é recusada pelo app. Apague-a depois.
-- [ ] O Security Advisor só mostra os avisos previstos em [segurança do banco](seguranca-do-banco.md).
+Resultado de 29/12/2026, relatado pelo responsável, que executou os testes no próprio computador. Itens desmarcados ainda não foram verificados.
+
+- [x] `supabase/conferir.sql` e `npm run conferir` dão tudo `ok`.
+- [x] Sem entrar, o mapa não mostra vagas.
+- [x] Uma quarta conta, criada no painel e **fora** da lista de convidados, é recusada pelo app. Apague-a depois.
+- [x] O Security Advisor só mostra os avisos previstos em [segurança do banco](seguranca-do-banco.md).
 - [ ] `select jobname, schedule from cron.job` mostra `vaggo-limpeza`, e no dia seguinte há uma linha em `public.limpezas`.
-- [ ] A publica, B confirma, C contesta e denuncia, em três perfis do navegador.
-- [ ] Texto denunciado por dado pessoal some e só volta com `revisar_texto`.
-- [ ] Informe expira no prazo.
-- [ ] Publicar em Olinda é recusado.
-- [ ] Bloquear C no painel tira o acesso na hora.
-- [ ] B apaga os próprios dados e a conta some do painel.
+- [x] A publica, B confirma, C contesta e denuncia, em três perfis do navegador.
+- [x] Texto denunciado por dado pessoal some e só volta com `revisar_texto`.
+- [x] Informe expira no prazo.
+- [x] Publicar em Olinda é recusado.
+- [x] Retirar C da lista de convidados tira o acesso.
+- [ ] Bloquear uma conta em Authentication tira o acesso. Só testado no banco simulado.
+- [x] B apaga os próprios dados e a conta some do painel.
