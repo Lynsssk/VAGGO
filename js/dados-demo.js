@@ -1,7 +1,7 @@
 // Dados fictícios guardados só neste aparelho, para experimentar o app sem servidor.
 import { prazoMinutos } from './confianca.js';
 
-const CHAVE = 'vaggo-demo-v1';
+const CHAVE = 'vaggo-demo-v2';
 const MIN = 60_000;
 const id = () => crypto.randomUUID();
 const iso = (t) => new Date(t).toISOString();
@@ -28,7 +28,7 @@ function semear([lat, lng]) {
   };
   return [
     v(0.0008, 0.0006, 'rua', 'Exemplo: em frente à padaria', ['livre', { idade: 2, rep: 0.8, confirma: 1 }], { perto: 'comercio' }),
-    v(-0.0007, 0.0014, 'zona_azul', 'Exemplo: lado par da rua', ['livre', { idade: 3, rep: 0.7, confirma: 2 }], { placa: 'Seg a sex, 7h às 19h. Máximo 2 h.' }),
+    v(-0.0007, 0.0014, 'zona_azul', 'Exemplo: lado par da rua', ['livre', { idade: 3, rep: 0.7, confirma: 2 }], { placa: 'Seg a sex, 8h às 18h. Máximo 2 h.' }),
     v(0.0014, -0.0012, 'zona_azul', 'Exemplo: perto da esquina', ['livre', { idade: 9 }]),
     v(-0.0015, -0.0008, 'rua', 'Exemplo: ao lado do hospital', ['ocupada', { idade: 12, rep: 0.7 }], { perto: 'hospital' }),
     v(0.0004, -0.0021, 'particular', 'Exemplo: estacionamento 24 h', ['livre', { idade: 15, rep: 0.8, confirma: 3 }], { placa: 'Preço na entrada.' }),
@@ -40,6 +40,8 @@ function semear([lat, lng]) {
 }
 
 export function criarDadosDemo(centro) {
+  // A v1 era ambientada em São Paulo, e o carro salvo apontava para ela.
+  for (const antiga of ['vaggo-demo-v1', 'vaggo-carro', 'vaggo-mapa']) localStorage.removeItem(antiga);
   let estado;
   try { estado = JSON.parse(localStorage.getItem(CHAVE)); } catch { /* recria abaixo */ }
   if (!estado?.vagas) estado = { vagas: semear(centro), centro };
@@ -55,7 +57,13 @@ export function criarDadosDemo(centro) {
 
   const dados = {
     demo: true,
-    vagas: async (l) => structuredClone(estado.vagas.filter((v) => dentro(v, l))),
+    exigeEntrada: false,
+    conta: async () => ({ email: null }),
+    vagas: async (l) => ({
+      agora: iso(Date.now()),
+      vagas: structuredClone(estado.vagas.filter((v) => dentro(v, l))).map((v) => (
+        v.textoOculto ? { ...v, referencia: '', placa: '' } : v)),
+    }),
     async regioes(l) {
       const passo = 0.0025, [la, ln] = estado.centro, saida = [];
       const y0 = Math.floor(la / passo), x0 = Math.floor(ln / passo);
@@ -97,8 +105,9 @@ export function criarDadosDemo(centro) {
       }
       salvar();
     },
-    async denunciar(vagaId) {
+    async denunciar(vagaId, motivo) {
       const v = achar(vagaId);
+      if (motivo === 'dados_pessoais') { v.textoOculto = true; salvar(); return; }
       if (!v.denunciei) { v.denunciei = true; v.alertas += 1; salvar(); }
     },
     reputacao: async () => ({ acertos: 0, erros: 0 }),

@@ -1,9 +1,9 @@
 // Guarda só os arquivos do próprio app. Mapas (a política do OSM proíbe uso
 // offline) e vagas (perdem a validade em minutos) nunca são guardados aqui.
-const CACHE = 'vaggo-v1';
+const CACHE = 'vaggo-v2';
 const ARQUIVOS = [
   './', 'css/app.css', 'manifest.webmanifest', 'icons/icone.svg',
-  'js/app.js', 'js/config.js', 'js/confianca.js', 'js/zona-azul.js', 'js/dados-demo.js', 'js/dados-supabase.js',
+  'js/app.js', 'js/config.js', 'js/conexao.js', 'js/confianca.js', 'js/zona-azul.js', 'js/contornos.js', 'js/dados-demo.js', 'js/dados-supabase.js',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css', 'vendor/supabase/supabase.js',
 ];
 

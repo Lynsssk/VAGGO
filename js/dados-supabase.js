@@ -1,4 +1,7 @@
-// Acesso aos dados reais. Mesma interface de dados-demo.js.
+// Acesso aos dados reais. Mesma interface de dados-demo.js, mais entrar() e sair().
+
+// O app reconhece este erro pela marca e abre a tela de entrada.
+const precisaEntrar = () => Object.assign(new Error('Entre com sua conta de teste.'), { precisaEntrar: true });
 
 function carregarBiblioteca() {
   return new Promise((ok, erro) => {
@@ -10,49 +13,63 @@ function carregarBiblioteca() {
   });
 }
 
-export async function criarDadosSupabase({ supabaseUrl, supabaseKey }) {
+export async function criarDadosSupabase({ supabaseUrl, supabaseKey, acesso }) {
   const { createClient } = await carregarBiblioteca();
-  const sb = createClient(supabaseUrl, supabaseKey);
+  const sb = createClient(supabaseUrl.trim(), supabaseKey.trim());
   let entrando = null;
 
-  // Só cria usuário (anônimo) na primeira participação; quem apenas consulta não gera conta.
+  const sessao = async () => (await sb.auth.getSession()).data.session;
+
   async function garantirUsuario() {
-    const { data } = await sb.auth.getSession();
-    if (data.session) return;
+    if (await sessao()) return;
+    if (acesso !== 'anonimo') throw precisaEntrar();
     entrando ??= sb.auth.signInAnonymously().finally(() => { entrando = null; });
     const { error } = await entrando;
     if (error) throw new Error('Não foi possível identificar este aparelho. Tente novamente.');
   }
 
   async function chamar(funcao, args) {
+    await garantirUsuario();
     const { data, error } = await sb.rpc(funcao, args);
     if (!error) return data;
-    console.error(funcao, error);
+    console.error(funcao, error.code, error.message);
+    // VG401: conta apagada, bloqueada ou não permitida. PGRST301/303: token vencido ou inválido.
+    if (['VG401', 'PGRST301', 'PGRST303'].includes(error.code)) {
+      await sb.auth.signOut({ scope: 'local' });
+      throw precisaEntrar();
+    }
     // P0001 = mensagens escritas por nós nas funções do banco.
     throw new Error(error.code === 'P0001' ? error.message : 'Não foi possível falar com o servidor. Tente novamente.');
   }
-  const participar = async (funcao, args) => { await garantirUsuario(); return chamar(funcao, args); };
   const area = (l) => ({ p_sul: l.sul, p_oeste: l.oeste, p_norte: l.norte, p_leste: l.leste });
 
   return {
     demo: false,
+    exigeEntrada: acesso === 'convite',
+    conta: async () => { const s = await sessao(); return s && { email: s.user.email ?? null }; },
+    async entrar(email, senha) {
+      const { error } = await sb.auth.signInWithPassword({ email, password: senha });
+      if (!error) return;
+      console.error('entrar', error.code);
+      throw new Error({
+        invalid_credentials: 'E-mail ou senha incorretos.',
+        user_banned: 'Esta conta está bloqueada.',
+        over_request_rate_limit: 'Muitas tentativas. Aguarde alguns minutos.',
+      }[error.code] ?? 'Não foi possível entrar. Tente novamente.');
+    },
+    sair: async () => { await sb.auth.signOut({ scope: 'local' }); },
     vagas: (l) => chamar('vagas_na_area', area(l)),
     regioes: (l) => chamar('chance_por_regiao', area(l)),
     informar: (id, situacao, minutos = 0) =>
-      participar('informar', { p_vaga: id, p_situacao: situacao, p_em_minutos: minutos }),
-    criar: (v) => participar('criar_vaga', {
+      chamar('informar', { p_vaga: id, p_situacao: situacao, p_em_minutos: minutos }),
+    criar: (v) => chamar('criar_vaga', {
       p_tipo: v.tipo, p_lat: v.lat, p_lng: v.lng, p_reserva: v.reserva, p_perto: v.perto,
       p_referencia: v.referencia, p_placa: v.placa, p_situacao: v.situacao, p_em_minutos: v.minutos,
     }),
-    votar: (informeId, confirma) => participar('votar', { p_informe: informeId, p_confirma: confirma }),
-    denunciar: (id, motivo) => participar('denunciar_vaga', { p_vaga: id, p_motivo: motivo }),
-    async reputacao() {
-      const { data } = await sb.auth.getSession();
-      return data.session ? chamar('minha_reputacao') : { acertos: 0, erros: 0 };
-    },
+    votar: (informeId, confirma) => chamar('votar', { p_informe: informeId, p_confirma: confirma }),
+    denunciar: (id, motivo) => chamar('denunciar_vaga', { p_vaga: id, p_motivo: motivo }),
+    reputacao: async () => ((await sessao()) ? chamar('minha_reputacao') : { acertos: 0, erros: 0 }),
     async apagarMeusDados() {
-      const { data } = await sb.auth.getSession();
-      if (!data.session) return;
       await chamar('apagar_meus_dados');
       await sb.auth.signOut({ scope: 'local' });
     },

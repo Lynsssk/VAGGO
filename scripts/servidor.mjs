@@ -17,10 +17,16 @@ createServer(async (req, res) => {
     const caminho = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     const arquivo = normalize(join(RAIZ, caminho === '/' ? 'index.html' : caminho));
     if (!arquivo.startsWith(RAIZ.endsWith(sep) ? RAIZ : RAIZ + sep)) throw new Error('fora da raiz');
+    if (caminho.split('/').some((p) => p.startsWith('.'))) throw new Error('arquivo oculto'); // .git, .env
     const corpo = await readFile(arquivo);
     res.writeHead(200, { 'content-type': TIPOS[extname(arquivo)] ?? 'application/octet-stream', 'cache-control': 'no-cache' });
     res.end(corpo);
-  } catch {
+  } catch (e) {
+    // Sem conexão configurada (arquivo inexistente): responde vazio, para o navegador não registrar um erro 404.
+    if (req.url === '/js/config.local.js' && e.code === 'ENOENT') {
+      res.writeHead(200, { 'content-type': TIPOS['.js'], 'cache-control': 'no-cache' }).end('export default {};');
+      return;
+    }
     res.writeHead(404).end('Não encontrado');
   }
 }).listen(PORTA, '127.0.0.1', () => console.log(`VAGGO em http://localhost:${PORTA}`));

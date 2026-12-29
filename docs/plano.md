@@ -13,23 +13,26 @@ Medida de sucesso do piloto: de cada 10 vagas verdes, quantas estavam livres na 
 ## Etapas
 
 **1. Protótipo (feito)**
-Mapa, informes, validade, confiança, votos, denúncias, filtros, chance por região, Zona Azul de São Paulo, navegação e instalação.
+Mapa, informes, validade, confiança, votos, denúncias, filtros, chance por região, Zona Azul do Recife e de São Paulo, navegação e instalação.
 
-**2. Antes de abrir ao público**
-- Criar o projeto no Supabase e testar em celulares reais.
+**2. Testes fechados no Recife (em andamento)**
+- Feito no código: contas por convite, limites no banco, privacidade e área do piloto.
+- Falta: criar o projeto no Supabase e testar em celulares reais. Ver [conexão](conectar-supabase.md).
+
+**3. Antes de abrir ao público**
 - Ativar captcha no login anônimo. O app ainda não envia o token do captcha, então isso exige código. Sem ele, alguém pode criar várias contas e confirmar a si mesmo.
 - Exigir proximidade para informar ou votar.
 - Publicar política de privacidade e termos de uso, com revisão jurídica (LGPD).
 - Moderação: hoje as denúncias só alteram a exibição.
-- Conferir as regras de Zona Azul na CET ou na prefeitura; as atuais vêm da imprensa.
+- Confirmar com a CTTU (0800 081 1078) a suspensão ou retomada da fiscalização, os benefícios para idosos e pessoas com deficiência e a cobrança em feriados. As regras de São Paulo vêm da imprensa e precisam ser conferidas com a CET.
 
-**3. Piloto em um bairro**
+**4. Piloto em um bairro**
 - Perguntar "a vaga estava livre?" na chegada e calibrar os prazos.
 - Considerar dia e hora na chance por região. Hoje ela é uma média de 28 dias.
 - Importar estacionamentos do OpenStreetMap, respeitando a licença ODbL.
 - Login por e-mail opcional, para não perder a reputação ao trocar de aparelho.
 
-**4. Expansão**
+**5. Expansão**
 Novas cidades, avisos de vaga por perto e outros tipos de regulamentação.
 
 ## Modelo de negócio

@@ -1,6 +1,7 @@
 import { CONFIG } from './config.js';
 import { avaliar, reputacao, tempoRelativo } from './confianca.js';
-import { cidadeEm, cobrancaAtiva } from './zona-azul.js';
+import { cidadeEm, horarioGeral } from './zona-azul.js';
+import { abrirDados } from './conexao.js';
 
 const L = window.L;
 const $ = (id) => document.getElementById(id);
@@ -51,13 +52,18 @@ function aviso(texto) {
 async function agir(botao, acao) {
   if (botao) botao.disabled = true;
   try { await acao(); return true; }
-  catch (e) { console.error(e); toast(e.message || 'Algo deu errado. Tente novamente.'); return false; }
+  catch (e) {
+    console.error(e);
+    if (e.precisaEntrar) abrirEntrada();
+    toast(e.message || 'Algo deu errado. Tente novamente.');
+    return false;
+  }
   finally { if (botao) botao.disabled = false; }
 }
 
 // ------------------------------------------------------------------ mapa
 
-const guardado = (() => { try { return JSON.parse(localStorage.getItem('vaggo-mapa')); } catch { return null; } })();
+const guardado = (() => { try { return JSON.parse(localStorage.getItem('vaggo-mapa-v2')); } catch { return null; } })();
 const mapa = L.map('mapa', { zoomControl: false }).setView(
   guardado?.centro ?? CONFIG.centroInicial, guardado?.zoom ?? CONFIG.zoomInicial);
 L.tileLayer(CONFIG.tiles.url, { maxZoom: CONFIG.tiles.maxZoom, attribution: CONFIG.tiles.attribution }).addTo(mapa);
@@ -67,7 +73,11 @@ const camadaRegioes = L.layerGroup().addTo(mapa);
 const camadaVagas = L.layerGroup().addTo(mapa);
 const marcadores = new Map(); // id -> { marcador, assinatura }
 
-let dados;
+let dados = null; // só existe depois de decidir entre demonstração e banco real
+// Diferença entre o relógio do servidor e o deste aparelho: a validade das
+// vagas segue sempre o servidor.
+let diferencaRelogio = 0;
+const agora = () => Date.now() + diferencaRelogio;
 let vagas = [];
 let pedido = 0;
 const filtro = { tipos: new Set(), perto: '', soLivres: false, regioes: false };
@@ -78,6 +88,7 @@ function limites(folga = 0.15) {
 }
 
 async function atualizar() {
+  if (!dados) return;
   const meu = ++pedido;
   if (mapa.getZoom() < CONFIG.zoomMinimoVagas) {
     vagas = [];
@@ -90,16 +101,28 @@ async function atualizar() {
     const l = limites();
     const [novas, regioes] = await Promise.all([dados.vagas(l), filtro.regioes ? dados.regioes(l) : []]);
     if (meu !== pedido) return; // o mapa já se moveu
-    vagas = novas;
+    diferencaRelogio = Date.parse(novas.agora) - Date.now();
+    vagas = novas.vagas;
     desenhar();
     desenharRegioes(regioes);
     aviso(dados.demo ? 'Demonstração: as vagas são fictícias.' : null);
   } catch (e) {
     if (meu !== pedido) return;
+    if (e.precisaEntrar) {
+      esvaziarMapa();
+      aviso('Ambiente de testes fechado. Entre com sua conta para ver as vagas.');
+      return;
+    }
     console.error(e);
     desenhar(); // mantém as últimas vagas, com a idade recalculada
     aviso(navigator.onLine ? e.message : 'Sem conexão. As vagas podem estar desatualizadas.');
   }
+}
+
+function esvaziarMapa() {
+  vagas = [];
+  desenhar();
+  camadaRegioes.clearLayers();
 }
 
 function visivel(v, estado) {
@@ -109,10 +132,10 @@ function visivel(v, estado) {
 }
 
 function desenhar() {
-  const agora = Date.now();
+  const instante = agora();
   const manter = new Set();
   for (const v of vagas) {
-    const estado = avaliar(v, agora);
+    const estado = avaliar(v, instante);
     if (!visivel(v, estado)) continue;
     manter.add(v.id);
     const reservada = v.reserva !== 'nenhuma';
@@ -197,22 +220,27 @@ function blocoZonaAzul(v) {
     return h('div', { class: 'regra' }, h('p', {}, h('strong', {}, 'Zona Azul')),
       h('p', {}, 'Ainda não temos as regras desta cidade. Siga o horário e o tempo máximo indicados na placa.'));
   }
+  const momento = {
+    dentro: 'Agora está dentro do horário geral da Zona Azul.',
+    fora: 'Agora está fora do horário geral da Zona Azul.',
+    conferir: 'Hoje é feriado. Confira na placa se a Zona Azul vale.',
+  }[horarioGeral(cidade, new Date(agora()))];
   return h('div', { class: 'regra' },
-    h('p', {}, h('strong', {}, cobrancaAtiva(cidade)
-      ? 'Pelo horário geral, a cobrança está valendo agora.'
-      : 'Pelo horário geral, não há cobrança agora.')),
-    h('p', {}, `${cidade.nome}: ${cidade.resumo} O tempo máximo e as exceções estão na placa, que sempre prevalece.`),
-    h('p', {}, cidade.preco),
-    h('p', { class: 'suave' }, `Regras consultadas em ${cidade.conferidoEm}. `,
-      h('a', { href: cidade.fonte, target: '_blank', rel: 'noopener' }, 'Fonte')));
+    h('p', {}, h('strong', {}, momento)),
+    h('p', {}, `${cidade.nome}. A placa do local sempre prevalece.`),
+    h('ul', {}, cidade.regras.map((r) => h('li', {}, r))),
+    cidade.pendencias.length > 0 && h('p', {}, h('strong', {}, 'Ainda sem confirmação oficial: '),
+      `${cidade.pendencias.join('; ')}. ${cidade.contato}`),
+    h('p', { class: 'suave' }, `Consultado em ${cidade.consultadoEm}. Fonte: `,
+      h('a', { href: cidade.fonte, target: '_blank', rel: 'noopener' }, cidade.fonteNome)));
 }
 
 function abrirVaga(id) {
   const v = vagas.find((x) => x.id === id);
   if (!v) return;
-  const estado = avaliar(v);
+  const estado = avaliar(v, agora());
   const i = v.info;
-  const ativa = i && Date.parse(i.expira_em) > Date.now();
+  const ativa = i && Date.parse(i.expira_em) > agora();
   const naVia = v.tipo === 'rua' || v.tipo === 'zona_azul';
 
   const fazer = (acao, mensagem) => (e) => agir(e.currentTarget, async () => {
@@ -224,8 +252,8 @@ function abrirVaga(id) {
   const botao = (texto, onclick, classe = '') => h('button', { type: 'button', class: classe, onclick }, texto);
 
   const detalhes = i && [
-    `Publicada ${tempoRelativo(i.criado_em)}`,
-    i.renovado_em > i.criado_em && `confirmada ${tempoRelativo(i.renovado_em)}`,
+    `Publicada ${tempoRelativo(i.criado_em, agora())}`,
+    i.renovado_em > i.criado_em && `confirmada ${tempoRelativo(i.renovado_em, agora())}`,
     `${i.confirmacoes} ${i.confirmacoes === 1 ? 'confirmação' : 'confirmações'}`,
     i.contestacoes > 0 && `${i.contestacoes} ${i.contestacoes === 1 ? 'contestação' : 'contestações'}`,
     ativa && `confiança de ${Math.round(estado.confianca * 100)}%`,
@@ -258,7 +286,7 @@ function abrirVaga(id) {
       !(ativa && i.situacao === 'ocupada' && !i.meu) && botao('Está ocupada', fazer(() => dados.informar(id, 'ocupada'), 'Vaga informada como ocupada.')),
       botao('Estacionei aqui', fazer(async () => {
         await dados.informar(id, 'ocupada');
-        guardarCarro({ id, lat: v.lat, lng: v.lng, nome: v.referencia || TIPOS[v.tipo], desde: Date.now() });
+        guardarCarro({ id, lat: v.lat, lng: v.lng, nome: v.referencia || TIPOS[v.tipo], desde: agora() });
       }, 'Lembre-se de avisar quando sair.'))),
 
     h('h3', {}, 'Ir até a vaga'),
@@ -266,17 +294,19 @@ function abrirVaga(id) {
 
     h('h3', {}, 'Problema neste local?'),
     h('div', { class: 'botoes' },
-      [['proibido', 'Proibido estacionar'], ['nao_existe', 'Não existe'], ['dados_errados', 'Dados errados']].map(([motivo, texto]) =>
+      [['proibido', 'Proibido estacionar'], ['nao_existe', 'Não existe'], ['dados_errados', 'Dados errados'], ['dados_pessoais', 'Dado pessoal no texto']].map(([motivo, texto]) =>
         botao(texto, fazer(() => dados.denunciar(id, motivo), 'Denúncia registrada.'), 'perigo'))),
   );
 }
 
 // ------------------------------------------------------------------ meu carro
 
-function lerCarro() { try { return JSON.parse(localStorage.getItem('vaggo-carro')); } catch { return null; } }
+// Um carro salvo por modo: as vagas da demonstração não existem no banco real.
+const chaveCarro = () => (dados?.demo ? 'vaggo-carro-demo' : 'vaggo-carro-real');
+function lerCarro() { try { return JSON.parse(localStorage.getItem(chaveCarro())); } catch { return null; } }
 function guardarCarro(carro) {
-  if (carro) localStorage.setItem('vaggo-carro', JSON.stringify(carro));
-  else localStorage.removeItem('vaggo-carro');
+  if (carro) localStorage.setItem(chaveCarro(), JSON.stringify(carro));
+  else localStorage.removeItem(chaveCarro());
   mostrarCarro();
 }
 function mostrarCarro() {
@@ -294,7 +324,7 @@ function mostrarCarro() {
     }),
   }, texto);
   el.replaceChildren(
-    h('p', {}, h('strong', {}, 'Seu carro: '), `${c.nome}, ${tempoRelativo(new Date(c.desde).toISOString())}`),
+    h('p', {}, h('strong', {}, 'Seu carro: '), `${c.nome}, ${tempoRelativo(new Date(c.desde).toISOString(), agora())}`),
     h('div', { class: 'botoes' }, sair(0, 'Saí da vaga'), sair(5, 'Saio em 5 min'),
       h('button', { type: 'button', onclick: () => mapa.setView([c.lat, c.lng], 18) }, 'Ver no mapa'),
       h('button', { type: 'button', onclick: () => guardarCarro(null) }, 'Esquecer')));
@@ -310,12 +340,18 @@ function marcarLocal(ligar) {
   $('nova-vaga').hidden = ligar;
   mostrarCarro();
 }
-$('nova-vaga').addEventListener('click', () => {
+$('nova-vaga').addEventListener('click', async () => {
+  if (dados.exigeEntrada && !await dados.conta()) return abrirEntrada();
   if (mapa.getZoom() < 18) mapa.setZoom(18);
   marcarLocal(true);
 });
 $('marcar-cancelar').addEventListener('click', () => marcarLocal(false));
-$('marcar-ok').addEventListener('click', () => formularioVaga(mapa.getCenter()));
+$('marcar-ok').addEventListener('click', () => {
+  const c = mapa.getCenter();
+  // O banco faz a verificação que vale; esta só avisa antes de preencher tudo.
+  if (!dados.demo && !cidadeEm(c.lat, c.lng)?.piloto) return toast('Nesta fase, só é possível publicar no Recife.');
+  formularioVaga(c);
+});
 
 function formularioVaga({ lat, lng }) {
   const opcoes = (mapaOpcoes) => Object.entries(mapaOpcoes).map(([k, t]) => h('option', { value: k }, t));
@@ -345,9 +381,9 @@ function formularioVaga({ lat, lng }) {
     campo('Vaga reservada?', h('select', { name: 'reserva' }, opcoes(RESERVAS))),
     campo('Perto de', h('select', { name: 'perto' }, opcoes(PERTO))),
     campo('Referência (opcional)', h('input', { name: 'referencia', maxlength: 80, placeholder: 'Em frente ao número 120' })),
-    campo('O que diz a placa? (opcional)', h('input', { name: 'placa', maxlength: 160, placeholder: 'Seg a sex, 7h às 19h, máximo 2 h' })),
+    campo('O que diz a placa? (opcional)', h('input', { name: 'placa', maxlength: 160, placeholder: 'Seg a sex, 8h às 18h, máximo 2 h' })),
     h('label', { class: 'marcar' }, permitido, h('span', {}, 'Conferi a sinalização e é permitido estacionar aqui.')),
-    h('p', { class: 'suave' }, 'Não inclua nomes, placas de veículos ou outros dados pessoais.'),
+    h('p', { class: 'suave' }, 'O local e o texto ficam visíveis para os outros usuários, sem o seu nome. Não publique garagens particulares nem inclua nomes, telefones ou placas de veículos.'),
     h('div', { class: 'botoes' }, enviar));
   abrirPainel('Informar vaga', form);
 }
@@ -414,11 +450,40 @@ $('busca-texto').addEventListener('input', () => { $('resultados').hidden = true
 mapa.on('mousedown', () => { $('resultados').hidden = true; });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('resultados').hidden = true; });
 
+// ------------------------------------------------------------------ conta
+
+function abrirEntrada() {
+  const email = h('input', { type: 'email', autocomplete: 'username', required: true });
+  const senha = h('input', { type: 'password', autocomplete: 'current-password', required: true });
+  const botao = h('button', { class: 'primario', type: 'submit' }, 'Entrar');
+  abrirPainel('Entrar', h('form', {
+    onsubmit: async (e) => {
+      e.preventDefault();
+      if (!await agir(botao, () => dados.entrar(email.value.trim(), senha.value))) return;
+      $('painel').close();
+      mostrarCarro();
+      atualizar();
+    },
+  },
+    h('p', {}, 'O VAGGO está em testes fechados. As contas são criadas pelo administrador.'),
+    h('label', { class: 'campo' }, 'E-mail', email),
+    h('label', { class: 'campo' }, 'Senha', senha),
+    h('div', { class: 'botoes' }, botao)));
+}
+
+async function sair() {
+  await dados.sair();
+  guardarCarro(null);
+  $('painel').close();
+  pedido++; // descarta uma consulta em andamento
+  await atualizar();
+}
+
 // ------------------------------------------------------------------ ajuda
 
 $('abrir-sobre').addEventListener('click', async () => {
-  let rep = { acertos: 0, erros: 0 };
-  try { rep = await dados.reputacao(); } catch (e) { console.error(e); }
+  let rep = { acertos: 0, erros: 0 }, conta = null;
+  try { conta = await dados?.conta(); rep = await dados?.reputacao() ?? rep; } catch (e) { console.error(e); }
   const item = (cor, texto) => h('li', {}, pino(cor), texto);
   abrirPainel('Como funciona',
     h('ul', { class: 'legenda' },
@@ -431,15 +496,26 @@ $('abrir-sobre').addEventListener('click', async () => {
     h('p', {}, h('strong', {}, 'Não use o celular dirigindo.'), ' Pare em local seguro ou peça ajuda ao passageiro.'),
     h('h3', {}, 'Sua reputação'),
     h('p', {}, `${Math.round(reputacao(rep.acertos, rep.erros) * 100)}%, com ${rep.acertos} acertos e ${rep.erros} erros. Ela sobe quando outros confirmam o que você publica.`),
+    dados?.exigeEntrada && [
+      h('h3', {}, 'Sua conta'),
+      h('p', {}, conta ? `Ambiente de testes. Você entrou como ${conta.email ?? 'usuário anônimo'}.` : 'Ambiente de testes. Você não entrou.'),
+      h('div', { class: 'botoes' }, h('button', { type: 'button', onclick: conta ? (e) => agir(e.currentTarget, sair) : abrirEntrada }, conta ? 'Sair' : 'Entrar')),
+    ],
     h('h3', {}, 'Privacidade'),
-    h('p', {}, 'Sua posição exata fica no aparelho; para carregar as vagas, enviamos só a área do mapa em exibição. Os locais que você publica são enviados sem mostrar quem publicou. O mapa e a busca usam servidores do OpenStreetMap.'),
-    h('div', { class: 'botoes' }, h('button', {
+    h('p', {}, 'Sua posição exata fica no aparelho; para carregar as vagas, enviamos só a área do mapa em exibição. O mapa e a busca usam servidores do OpenStreetMap.'),
+    dados && (dados.demo
+      ? h('p', {}, 'Nesta demonstração, tudo o que você publica fica só neste aparelho.')
+      : h('p', {}, 'Os outros usuários veem o local, o horário e o texto que você publica, mas não quem publicou. O administrador do teste consegue ver a autoria.')),
+    dados && (dados.demo || conta) && h('div', { class: 'botoes' }, h('button', {
       type: 'button', class: 'perigo',
       onclick: (e) => {
-        if (!confirm('Apagar seus informes, votos, denúncias e reputação? Não dá para desfazer.')) return;
+        if (!confirm(dados.demo
+          ? 'Apagar o que você publicou e recomeçar a demonstração?'
+          : 'Apagar sua conta, informes, votos, denúncias e reputação? Você não poderá entrar de novo. Não dá para desfazer.')) return;
         agir(e.currentTarget, async () => {
           await dados.apagarMeusDados();
           guardarCarro(null);
+          $('painel').close();
           await atualizar();
           toast('Seus dados foram apagados.');
         });
@@ -451,15 +527,13 @@ $('abrir-sobre').addEventListener('click', async () => {
 
 async function iniciar() {
   montarFiltros();
-  const real = CONFIG.supabaseUrl && CONFIG.supabaseKey;
-  dados = real
-    ? await (await import('./dados-supabase.js')).criarDadosSupabase(CONFIG)
-    : (await import('./dados-demo.js')).criarDadosDemo(CONFIG.centroInicial);
-  mostrarCarro();
+  $('nova-vaga').disabled = true;
+  dados = await abrirDados(CONFIG);
+  $('nova-vaga').disabled = false;
 
   mapa.on('moveend', () => {
     const c = mapa.getCenter();
-    localStorage.setItem('vaggo-mapa', JSON.stringify({ centro: [c.lat, c.lng], zoom: mapa.getZoom() }));
+    localStorage.setItem('vaggo-mapa-v2', JSON.stringify({ centro: [c.lat, c.lng], zoom: mapa.getZoom() }));
     atualizar();
   });
   // Consulta periódica em vez de Realtime: gasta menos do plano gratuito e
@@ -469,6 +543,8 @@ async function iniciar() {
   addEventListener('online', atualizar);
   addEventListener('offline', atualizar);
   await atualizar();
+  mostrarCarro();
+  if (dados.exigeEntrada && !await dados.conta()) abrirEntrada();
 }
 iniciar().catch((e) => { console.error(e); aviso(e.message); });
 

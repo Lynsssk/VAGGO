@@ -1,3 +1,5 @@
 node_modules/
 .env*
 .DS_Store
+# Conexão real com o Supabase: fica só neste computador.
+js/config.local.js

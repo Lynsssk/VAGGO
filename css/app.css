@@ -75,6 +75,7 @@ dialog p { margin: 8px 0; line-height: 1.45; }
 .estado div strong, .estado div span { display: block; }
 .regra { margin: 14px 0; padding: 12px; border-radius: 10px; background: var(--azul-claro); font-size: .92rem; }
 .regra p { margin: 4px 0; }
+.regra ul { margin: 6px 0; padding-left: 20px; line-height: 1.4; }
 .alerta { background: #fdecec; }
 dialog .botoes { margin-top: 10px; }
 .link-botao { display: inline-grid; place-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--linha); border-radius: 10px; font-weight: 600; text-decoration: none; }

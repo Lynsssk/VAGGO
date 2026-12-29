@@ -14,9 +14,6 @@ export function prazoMinutos(tipoVaga, situacao) {
 /** Reputação de 0 a 1. Começa em 0,5 e precisa de vários acertos para subir. */
 export const reputacao = (acertos, erros) => (acertos + 2) / (acertos + erros + 4);
 
-/** Peso do voto de quem confirma ou contesta (1 para um usuário novo). */
-export const pesoVoto = (rep) => 0.5 + rep;
-
 /** Probabilidade de a informação ser verdadeira, sem considerar a idade. */
 export function credibilidade({ autor_rep, peso_confirma, peso_contesta }) {
   const r = Math.min(0.98, Math.max(0.02, autor_rep));
