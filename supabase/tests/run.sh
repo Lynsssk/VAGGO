@@ -3,6 +3,7 @@
 #   bash run.sh                   todas as migrações; para na primeira falha
 #   ETAPAS=navegador bash run.sh  só uma etapa (aqui, o app no navegador ligado a este banco)
 #   ATE=0001 bash run.sh          só até essa migração, listando as falhas (compara antes e depois)
+#   PADRAO=novo bash run.sh      como projetos criados desde 2026: tabelas novas já não são expostas
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ETAPAS=${ETAPAS:-funcional seguranca concorrencia}
@@ -25,11 +26,14 @@ CRON=; [ -e "$("$BIN/pg_config" --pkglibdir)/pg_cron.so" ] && CRON="-c shared_pr
 como "$BIN/pg_ctl" -D "$DIR/db" -o "-k $DIR -c listen_addresses='' -c max_connections=200 $CRON" -l "$DIR/log" -w start >/dev/null
 
 echo "== $ETAPAS"
-sql < tests/simula_supabase.sql
+if [ "${PADRAO:-antigo}" = novo ]; then
+  { grep -v '^alter default privileges' tests/simula_supabase.sql; cat tests/simula_rls_automatico.sql; } | sql
+else sql < tests/simula_supabase.sql; fi
 for f in migrations/*.sql; do n=$(basename "$f"); [[ "${n%%_*}" > "$ATE" ]] || sql < "$f"; done
 sql < tests/apoio.sql
 case "$ETAPAS" in
   navegador) node ../tests/navegador.cjs ;; # precisa do Playwright
   concorrencia) bash tests/concorrencia.sh ;;
+  conferir) sql -c "delete from auth.users where id not in (t.id(1), t.id(2), t.id(3))" -f - < conferir.sql ;;
   *) PARAR=$([ "$ATE" = 9999 ] && echo 1 || echo 0) sql < "tests/$ETAPAS.sql" 2>&1 | grep -E 'ok:|FALHOU|ERROR' | sed -E 's/^.*(ok:|FALHOU)/  \1/' ;;
 esac

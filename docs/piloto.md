@@ -34,7 +34,10 @@ Por isso, reputação e "chance por região" não devem ser avaliadas nesta fase
 | --- | --- |
 | `npm test` | Validade e confiança, Zona Azul, limite do Recife, escolha do modo, chaves privadas |
 | `npm run test:db` | Banco: funcionais (inclui exclusão e retenção), segurança e concorrência |
+| `PADRAO=novo npm run test:db` | O mesmo, imitando projetos criados desde 2026, que não expõem tabelas novas |
 | `npm run test:navegador` | O app no Chromium: demonstração, configurações com erro e várias contas |
+
+Os testes do banco passaram no Postgres 16 e no 17. Para o projeto real há `supabase/conferir.sql` e `npm run conferir`, que só leem.
 
 Contas simuladas nos testes do banco: visitante sem conta, 60 convidadas, uma que se cadastrou por fora do convite, uma anônima, uma bloqueada, uma desativada e uma apagada com token ainda válido.
 

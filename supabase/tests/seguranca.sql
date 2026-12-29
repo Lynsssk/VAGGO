@@ -7,9 +7,10 @@ select t.ok(not exists (select 1 from pg_proc where pronamespace = 'public'::reg
   and has_function_privilege('anon', oid, 'execute')), 'visitante não executa nenhuma função');
 select t.ok(not exists (select 1 from pg_proc p where pronamespace = 'public'::regnamespace
   and (proacl is null or exists (select 1 from aclexplode(proacl) a where a.grantee = 0))), 'nenhuma função aberta a PUBLIC');
-select t.ok(not exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace
+-- Gatilhos de evento são do Supabase (RLS automático), não do VAGGO, e não podem ser chamados.
+select t.ok(not exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and prorettype <> 'event_trigger'::regtype
   and not coalesce(proconfig, '{}') @> array['search_path=""']), 'todas as funções têm search_path vazio');
-select t.ok(not exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and prosrc ~* '\mexecute\M'), 'nenhuma função usa SQL dinâmico');
+select t.ok(not exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and prorettype <> 'event_trigger'::regtype and prosrc ~* '\mexecute\M'), 'nenhuma função usa SQL dinâmico');
 select t.ok(not exists (select 1 from pg_class, unnest(array['anon','authenticated']) r
   where relnamespace = 'public'::regnamespace and relkind = 'r'
   and (not relrowsecurity or has_table_privilege(r, oid, 'select,insert,update,delete,truncate,references,trigger')
